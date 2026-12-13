@@ -152,7 +152,9 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
     } = props;
     const thumbRefs = React.useRef<SliderContextValue['thumbs']>(new Set());
     const valueIndexToChangeRef = React.useRef<number>(0);
-    const isKeyboardInteractionRef = React.useRef(false);
+    // The interaction changing the value, or `null` for changes that aren't
+    // made by interacting with the slider, such as form resets.
+    const interactionRef = React.useRef<'keyboard' | 'pointer' | null>(null);
 
     // The values requested by the latest user interaction, used by the bubble
     // input to tell user-driven value changes apart from programmatic ones.
@@ -181,12 +183,13 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
       prop: value,
       defaultProp: defaultValue,
       onChange: (value) => {
-        const thumbs = [...thumbRefs.current];
-        thumbs[valueIndexToChangeRef.current]?.focus({
-          preventScroll: true,
-          focusVisible: isKeyboardInteractionRef.current,
-        });
-        isKeyboardInteractionRef.current = false;
+        if (interactionRef.current) {
+          const thumbs = [...thumbRefs.current];
+          thumbs[valueIndexToChangeRef.current]?.focus({
+            preventScroll: true,
+            focusVisible: interactionRef.current === 'keyboard',
+          });
+        }
         onValueChange(value);
       },
     });
@@ -198,7 +201,10 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
         ? control?.ownerDocument.getElementById(form)
         : control?.closest('form');
       if (associatedForm instanceof HTMLFormElement) {
-        const reset = () => setValues(initialValuesRef.current);
+        const reset = () => {
+          interactionRef.current = null;
+          setValues(initialValuesRef.current);
+        };
         associatedForm.addEventListener('reset', reset);
         return () => associatedForm.removeEventListener('reset', reset);
       }
@@ -303,7 +309,7 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
               onPointerDown={composeEventHandlers(sliderProps.onPointerDown, () => {
                 if (!disabled) {
                   valuesBeforeSlideStartRef.current = values;
-                  isKeyboardInteractionRef.current = false;
+                  interactionRef.current = 'pointer';
                 }
               })}
               min={min}
@@ -315,19 +321,19 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
               onSlideEnd={disabled ? undefined : handleSlideEnd}
               onHomeKeyDown={() => {
                 if (!disabled) {
-                  isKeyboardInteractionRef.current = true;
+                  interactionRef.current = 'keyboard';
                   updateValues(min, valueIndexToChangeRef.current, { commit: true });
                 }
               }}
               onEndKeyDown={() => {
                 if (!disabled) {
-                  isKeyboardInteractionRef.current = true;
+                  interactionRef.current = 'keyboard';
                   updateValues(max, valueIndexToChangeRef.current, { commit: true });
                 }
               }}
               onStepKeyDown={({ event, direction: stepDirection }) => {
                 if (!disabled) {
-                  isKeyboardInteractionRef.current = true;
+                  interactionRef.current = 'keyboard';
                   const isPageKey = PAGE_KEYS.includes(event.key);
                   const isSkipKey = isPageKey || (event.shiftKey && ARROW_KEYS.includes(event.key));
                   const multiplier = isSkipKey ? 10 : 1;
